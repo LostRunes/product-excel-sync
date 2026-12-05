@@ -52,14 +52,28 @@ class Product:
 def _same_word(a: str, b: str) -> bool:
     if a == b:
         return True
-    return len(a) >= 4 and len(b) >= 4 and fuzz.ratio(a, b) >= TOKEN_MATCH
+    if len(a) >= 4 and len(b) >= 4 and fuzz.ratio(a, b) >= TOKEN_MATCH:
+        return True
+    # one substituted letter in a longer word ("chilly" ~ "chilli" is only 83% by ratio)
+    return _one_letter_slip(a, b)
+
+
+def _one_letter_slip(a: str, b: str) -> bool:
+    """Same length (6+), exactly one different letter, and not the first letter.
+
+    Typing slips rarely change the first letter, while different words often differ only
+    there: tomato / potato, carrot / parrot.
+    """
+    if len(a) != len(b) or len(a) < 6 or a[0] != b[0]:
+        return False
+    return sum(x != y for x, y in zip(a, b)) == 1
 
 
 def _spelling_slip(a: str, b: str) -> bool:
     """Same word up to a typing slip: >= 90% similar, or one substituted letter in a 6+ letter word."""
     if a == b or fuzz.ratio(a, b) >= 90:
         return True
-    return len(a) == len(b) >= 6 and sum(x != y for x, y in zip(a, b)) == 1
+    return _one_letter_slip(a, b)
 
 
 def pair_score(a: str, b: str, extra_word_penalty: float = 12,

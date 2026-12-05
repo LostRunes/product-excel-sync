@@ -54,15 +54,43 @@ def _require(d: dict, keys, where: str) -> None:
         raise ConfigError(f"{where}: missing required setting(s): {', '.join(missing)}")
 
 
+# Mappings a custom settings file replaces as a whole (a new layout must not inherit old column names)
+REPLACED_WHOLE = {("products", "columns"), ("farmer", "columns"), ("products", "inactive_values")}
+
+
+def _merge(base: dict, override: dict, path: tuple = ()) -> dict:
+    """Recursive merge: override wins; nested dicts merge, except the REPLACED_WHOLE ones."""
+    out = dict(base)
+    for key, value in override.items():
+        here = path + (key,)
+        if isinstance(value, dict) and isinstance(out.get(key), dict) and here not in REPLACED_WHOLE:
+            out[key] = _merge(out[key], value, here)
+        else:
+            out[key] = value
+    return out
+
+
+def _read_yaml(path: Path) -> dict:
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"Settings file is not valid YAML ({path}): {exc}") from exc
+    if not isinstance(data, dict):
+        raise ConfigError(f"Settings file must be a mapping of sections ({path})")
+    return data
+
+
 def load_settings(settings_path: str | Path | None = None,
                   synonyms_path: str | Path | None = None) -> Settings:
     settings_path = Path(settings_path) if settings_path else DEFAULT_SETTINGS
     if not settings_path.is_file():
         raise ConfigError(f"Settings file not found: {settings_path}")
-    try:
-        raw = yaml.safe_load(settings_path.read_text(encoding="utf-8")) or {}
-    except yaml.YAMLError as exc:
-        raise ConfigError(f"Settings file is not valid YAML ({settings_path}): {exc}") from exc
+    raw = _read_yaml(settings_path)
+    is_default = settings_path.resolve() == DEFAULT_SETTINGS.resolve()
+    if not is_default and DEFAULT_SETTINGS.is_file():
+        # a custom file only states what differs; everything else (noise words, guards,
+        # thresholds...) comes from the built-in config/settings.yaml
+        raw = _merge(_read_yaml(DEFAULT_SETTINGS), raw)
 
     for section in ("paths", "products", "farmer", "update", "matching"):
         if not isinstance(raw.get(section), dict):
@@ -84,17 +112,19 @@ def load_settings(settings_path: str | Path | None = None,
     m.setdefault("min_gap", 8)
     m.setdefault("top_candidates", 3)
     m.setdefault("size_tolerance", 0.10)
-    m.setdefault("extra_word_penalty", 10)
+    m.setdefault("extra_word_penalty", 12)
     m.setdefault("noise_words", [])
     m.setdefault("category_guard", {"enabled": False})
     if not 0 <= m["review_score"] <= m["auto_match_score"] <= 100:
         raise ConfigError("matching: need 0 <= review_score <= auto_match_score <= 100")
     raw["products"].setdefault("inactive_values", {})
 
-    # synonyms.yaml sits next to settings.yaml unless given explicitly
+    # synonyms.yaml next to the settings file, else the built-in one, unless given explicitly
     if synonyms_path is None:
-        candidate = settings_path.parent / "synonyms.yaml"
-        synonyms_path = candidate if candidate.is_file() else None
+        for candidate in (settings_path.parent / "synonyms.yaml", DEFAULT_SYNONYMS):
+            if candidate.is_file():
+                synonyms_path = candidate
+                break
     synonyms = load_synonyms(synonyms_path) if synonyms_path else {}
 
     # relative paths in settings are relative to the project folder: the parent of config/,

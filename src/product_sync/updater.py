@@ -19,7 +19,7 @@ from openpyxl import Workbook
 from .config import Settings
 from .io_excel import Table, open_workbook
 from .models import CellChange, DataIssue, MatchResult, Status
-from .normalize import clean_text, to_number
+from .normalize import clean_text, is_blank, to_number
 
 HIGHLIGHT = PatternFill(start_color="FFF2CC", end_color="FFF2CC", fill_type="solid")
 
@@ -144,11 +144,12 @@ def plan_updates(results: list[MatchResult], table: Table, settings: Settings, v
         new_stock = old_stock
         if added:
             if old_stock is None:
-                _demote(group, f"existing stock {old_stock_cell!r} is blank or not a number")
+                shown = "blank" if is_blank(old_stock_cell) else f"{old_stock_cell!r} (not a number)"
+                _demote(group, f"existing stock is {shown}: cannot add the delivery")
                 continue
             if old_stock >= threshold:
-                notes.append(f"stock {old_stock:g} is an 'unlimited' placeholder: delivery not added")
-                issue("info", f"Placeholder stock {old_stock:g} not increased for {names}", "stock", old_stock)
+                notes.append(f"stock {old_stock:,.0f} is an 'unlimited' placeholder: delivery not added")
+                issue("info", f"Placeholder stock {old_stock:,.0f} not increased for {names}", "stock", old_stock)
                 added = 0.0
             else:
                 new_stock = old_stock + added
