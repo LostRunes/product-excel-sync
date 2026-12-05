@@ -62,6 +62,7 @@ class MatchResult:
     product_index: int | None = None       # chosen catalogue row (variant)
     reasons: list[str] = field(default_factory=list)   # why REVIEW / UNMATCHED
     notes: list[str] = field(default_factory=list)     # extra information for MATCHED rows
+    ai: object = None                                  # optional AiSuggestion (advisory only)
 
     @property
     def best(self) -> Candidate | None:

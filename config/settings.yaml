@@ -96,3 +96,16 @@ matching:
   noise_words: [natural, naturally, organic, desi, fresh, certified, grown, ripen, ripened, premium,
                 traditional, homemade, handmade, local, farm, the, and, of, with, for, from, weekly,
                 pre, order, discounted, new, special, pc, pcs, piece, pieces, nos, "no", bunch]
+
+# ---- Optional AI second opinion --------------------------------------------
+# For REVIEW / UNMATCHED rows only, ask an LLM which candidate (if any) is the same product.
+# Advisory: shown in the report, never applied. Any OpenAI-compatible API works.
+# The key is read from the environment variable below or from a git-ignored .env file.
+ai:
+  enabled: false                    # or pass --ai
+  base_url: "https://api.groq.com/openai/v1"
+  model: "openai/gpt-oss-120b"
+  api_key_env: GROQ_API_KEY
+  timeout_seconds: 45
+  max_rows: 25                      # at most this many rows are sent per run
+  max_candidates: 5

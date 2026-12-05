@@ -22,3 +22,7 @@ Thumbs.db
 .DS_Store
 .vscode/
 ~$*.xlsx
+
+# Secrets (API keys)
+.env
+*.env

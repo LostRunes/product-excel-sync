@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import __version__
+from .ai_assist import AiAdvisor, AiError
 from .config import REQUIRED_FARMER_COLUMNS, REQUIRED_PRODUCT_COLUMNS, Settings
 from .io_excel import read_table, sha256
 from .matcher import Matcher
@@ -105,6 +106,19 @@ def run(settings: Settings, products: Path, farmer: Path, out_dir: Path, *,
         log.info("  %-24s %-9s %5.0f  %s%s", r.farmer.name[:24] or "(blank)", r.status.value, r.score,
                  target or (r.best.product_name if r.best else "-"), f"  | {why}" if why else "")
 
+    ai_cfg = settings.raw.get("ai") or {}
+    ai_note = "off (enable with --ai)"
+    if ai_cfg.get("enabled"):
+        try:
+            advisor = AiAdvisor(ai_cfg, settings.base_dir, matcher)
+            log.info("AI second opinion (%s) for rows needing a person, advisory only:", advisor.model)
+            made = advisor.advise(results)
+            ai_note = f"on ({advisor.model}): {made} suggestion(s); advisory only, nothing applied"
+        except AiError as exc:
+            log.warning("AI suggestions skipped: %s", exc)
+            issues.append(DataIssue("warning", "ai", f"AI suggestions skipped: {exc}"))
+            ai_note = f"skipped: {exc}"
+
     counts = {s.value: sum(1 for r in results if r.status is s) for s in Status}
     result = RunResult(results, plan, issues, None, None, counts=counts)
 
@@ -148,6 +162,7 @@ def run(settings: Settings, products: Path, farmer: Path, out_dir: Path, *,
         ("Review score", settings.matching["review_score"]),
         ("Minimum gap to runner-up", settings.matching["min_gap"]),
         ("Placeholder stock threshold", upd_cfg["placeholder_stock_threshold"]),
+        ("AI suggestions", ai_note),
         ("OUTPUT", ""),
         ("Updated catalogue", str(result.updated_path) if result.updated_path else "-"),
     ]

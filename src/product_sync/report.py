@@ -58,6 +58,10 @@ def _sheet(wb: Workbook, title: str, headers: list[str], rows: list[list], statu
     return ws
 
 
+def _ai(result: MatchResult) -> str:
+    return result.ai.text() if getattr(result, "ai", None) else ""
+
+
 def _candidates(result: MatchResult, n: int = 3) -> list[str]:
     out = [f"{c.product_name} [{c.score:.0f}]" + ("" if c.active else " (inactive)") for c in result.candidates[:n]]
     return out + [""] * (n - len(out))
@@ -98,10 +102,11 @@ def write_report(path: Path, *, summary: list[tuple[str, object]], results: list
         suggestion = variant_label(r.product_index) if r.product_index is not None else ""
         rows.append([f.row, f.name, f.category, f.unit_raw, str(f.size or ""), _num(f.pack_count),
                      _num(f.delivered_qty), _num(f.sale_price), _num(f.mrp), *_candidates(r), suggestion,
-                     "\n".join(r.reasons), "\n".join(r.notes)])
+                     "\n".join(r.reasons), "\n".join(r.notes), _ai(r)])
     _sheet(wb, "Needs Review", ["Farmer row", "Farmer product", "Category", "Unit", "Pack size", "Count of Pack",
                                 "Delivered", "Sale Price", "MRP", "Candidate 1 [score]", "Candidate 2 [score]",
-                                "Candidate 3 [score]", "Suggested variant", "Why it needs review", "Notes"],
+                                "Candidate 3 [score]", "Suggested variant", "Why it needs review", "Notes",
+                                "AI suggestion (advisory)"],
            rows, empty_note="Nothing needs review")
 
     # Unmatched ----------------------------------------------------------------------------
@@ -111,9 +116,10 @@ def write_report(path: Path, *, summary: list[tuple[str, object]], results: list
             continue
         raw = [r.farmer.raw.get(h) for h in farmer_headers]
         closest = _candidates(r, 1)[0]
-        rows.append([r.farmer.row, *raw, closest, "\n".join(r.reasons)])
+        rows.append([r.farmer.row, *raw, closest, "\n".join(r.reasons), _ai(r)])
     _sheet(wb, "Unmatched (New Products)", ["Farmer row", *farmer_headers, "Closest catalogue name [score]",
-                                            "Reason"], rows, empty_note="All farmer products were found")
+                                            "Reason", "AI suggestion (advisory)"], rows,
+           empty_note="All farmer products were found")
 
     # Data Issues --------------------------------------------------------------------------
     order = {"error": 0, "warning": 1, "info": 2}
@@ -127,9 +133,10 @@ def write_report(path: Path, *, summary: list[tuple[str, object]], results: list
     for r in results:
         chosen = variant_label(r.product_index) if r.product_index is not None else ""
         rows.append([r.farmer.row, r.farmer.name, r.status.value, round(r.score), *_candidates(r), chosen,
-                     "\n".join(r.reasons + r.notes)])
+                     "\n".join(r.reasons + r.notes), _ai(r)])
     _sheet(wb, "Match Log", ["Farmer row", "Farmer product", "Result", "Best score", "Candidate 1 [score]",
-                             "Candidate 2 [score]", "Candidate 3 [score]", "Chosen variant", "Reasons / notes"],
+                             "Candidate 2 [score]", "Candidate 3 [score]", "Chosen variant", "Reasons / notes",
+                             "AI suggestion (advisory)"],
            rows, status_col=2)
 
     wb.save(path)

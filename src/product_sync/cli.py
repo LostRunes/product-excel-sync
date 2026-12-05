@@ -31,6 +31,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true", help="match and write the report, but not the catalogue")
     p.add_argument("--force", action="store_true", help="allow applying the same farmer file to its own output")
     p.add_argument("--no-highlight", action="store_true", help="do not colour/comment changed cells")
+    p.add_argument("--ai", action="store_true",
+                   help="add an AI second opinion for review/unmatched rows (needs GROQ_API_KEY; advisory only)")
     p.add_argument("-q", "--quiet", action="store_true", help="only warnings and errors on the console")
     return p
 
@@ -65,6 +67,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.stock_mode:
         settings.update["stock_mode"] = args.stock_mode
+    if args.ai:
+        settings.raw.setdefault("ai", {})["enabled"] = True
     if args.no_highlight:
         settings.update["highlight_changes"] = False
     products = args.products or settings.path("products")
