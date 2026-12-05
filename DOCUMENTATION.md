@@ -185,9 +185,28 @@ reordering, guards and close calls), I/O edge cases, every update rule, the pres
 double-apply guard, the CLI exit codes and the AI step (mocked, no network). It also includes an
 end-to-end run on the real files that asserts the exact 7 cell changes.
 
+**Stress test on messy dummy data:** `python examples/make_dummy_data.py` writes `examples/dummy/`:
+- a 28-row catalogue with a title row above the header, mixed-case headers, a blank row, units
+  like `Kg `/`gms`/`Dozen`, a price written as `₹45`, a blank stock and an extra sheet;
+- 27 farmer rows, each a trap with a stated expected outcome:
+  - misspellings (*Tomatos*, *Green Chilly*), Hindi names (*Tamatar*, *Aloo*, *Bhindi*,
+    *Dhaniya Patta*, *Methi*) and word order (*Red Onion*);
+  - ambiguous names (*Onion*: red or white?), inactive look-alikes (*Spinach*, *Carrot*) and
+    produce that only exists as a pickle (*Mango*);
+  - two deliveries of one product (added up), conflicting prices (*Lauki* vs *Bottle Gourd*),
+    a price above MRP written as `₹190` / `180/-`, a blank or non-numeric price, a fractional pack
+    count, an unknown unit `Pkt`, a blank name, 1 dozen = 12 pieces, and a placeholder stock.
+
+The tool reaches the expected outcome on all 27 rows (`tests/test_dummy_scenarios.py`).
+It also writes a second catalogue with completely different column names (`SKU`, `Item Name`,
+`Selling Price`, `On Hand`...). That one runs with only its own small settings file:
+`run.bat --config examples/dummy/settings_custom.yaml`.
+
 **Reusing it next week (no code changes):**
 - a new farmer file → pass it with `--farmer` (or change `paths.farmer`)
-- different column names → edit `products.columns` / `farmer.columns` in `config/settings.yaml`
+- different column names → edit `products.columns` / `farmer.columns` in `config/settings.yaml`,
+  or keep a small separate settings file that states only what differs (`--config`); everything
+  else, including synonyms, is inherited from the built-in settings
 - a new local name or spelling → add it to `config/synonyms.yaml`
 - stricter or looser matching → `matching.auto_match_score`, `review_score`, `min_gap`
 

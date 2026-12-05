@@ -26,3 +26,5 @@ Thumbs.db
 # Secrets (API keys)
 .env
 *.env
+examples/dummy/output/
+examples/dummy/out/

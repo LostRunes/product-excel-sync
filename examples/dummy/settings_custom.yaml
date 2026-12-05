@@ -1,0 +1,19 @@
+# Settings for a catalogue with different column names: only this file changes, no code.
+paths:
+  products: custom_catalogue.xlsx
+  farmer: custom_farmer.xlsx
+  output_dir: output
+  updated_products_name: Catalogue - Updated.xlsx
+  report_name: Update Report.xlsx
+products:
+  sheet: null
+  columns: {name: Item Name, variant_name: Pack, item_code: SKU, price: Selling Price, mrp: List Price,
+            stock: On Hand, quantity: Size, unit: UOM, category: Department, brand: Active Brand}
+  inactive_values: {Department: ["Not Used"]}
+farmer:
+  sheet: null
+  columns: {name: Item, category: Type, delivered_qty: Qty Received, unit: UOM, pack_size: Pack Weight,
+            pack_count: Packs, sale_price: Our Price, mrp: Max Retail Price}
+update: {stock_mode: packs}
+matching:
+  category_guard: {enabled: false}
