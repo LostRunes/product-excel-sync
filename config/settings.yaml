@@ -65,8 +65,16 @@ matching:
   min_gap: 8                # best product must beat the next different product by this many points
   top_candidates: 3         # candidates listed per farmer row in the report
   size_tolerance: 0.10      # 10%: "950-1050 gm" counts as 1 kg
-  extra_word_penalty: 10    # "beetroot ooty" vs "beetroot": all words of one name are in the other,
-                            # minus this many points per extra word
+  extra_word_penalty: 12    # "beetroot ooty" vs "beetroot": all words of one name are in the other,
+                            # so score = 100 - 12 per extra word (88 = review, never auto-updated)
+  allow_approx_size: true   # a variant sold as "1 Piece (950-1050 gm)" may match a 1 kg pack
+
+  # Words that describe but do not identify a product. Two names that share ONLY such words
+  # ("mint leaf" vs "mango leaf", "lettuce green" vs "green grapes") are capped at
+  # no_shared_word_cap points, so they can never be matched or sent to review.
+  generic_words: [leaf, green, red, white, black, yellow, orange, purple, small, big, large, baby,
+                  whole, mini, long, round, sweet, hybrid, bunch, bundle]
+  no_shared_word_cap: 60
 
   # Category guard: a farmer row in one of these categories may only match catalogue rows whose
   # Category is in allowed_product_categories (blocks e.g. "Beetroot Kanji drink" for beetroot).
