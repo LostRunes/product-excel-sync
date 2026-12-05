@@ -26,7 +26,7 @@ _PACK_TEXT = re.compile(
     r"bundle|bundles|bunch|punnet|dozen)\b\.?",
     re.IGNORECASE,
 )
-_NON_WORD = re.compile(r"[^\w\s]", re.UNICODE)
+_APOSTROPHES = dict.fromkeys(map(ord, "'‘’`"), None)   # "Lady's" -> "Ladys"
 _SPACES = re.compile(r"\s+")
 
 _IRREGULAR_PLURALS = {"leaves": "leaf", "tomatoes": "tomato", "potatoes": "potato",
@@ -49,6 +49,16 @@ def clean_text(value) -> str:
         return ""
     text = unicodedata.normalize("NFKC", str(value)).translate(_DASHES)
     return _SPACES.sub(" ", text).strip()
+
+
+def strip_punctuation(text: str) -> str:
+    r"""Replace punctuation and symbols with spaces, keeping letters of every script.
+
+    A regex like [^\w\s] would also delete Devanagari vowel signs (category Mc/Mn), turning
+    "मेथी" into "म थ"; checking Unicode categories keeps them.
+    """
+    text = text.translate(_APOSTROPHES)
+    return "".join(" " if unicodedata.category(ch)[0] in "PS" else ch for ch in text)
 
 
 def singularize(word: str) -> str:
@@ -83,7 +93,7 @@ class Normalizer:
 
     @staticmethod
     def _basic(text: str) -> str:
-        text = _NON_WORD.sub(" ", clean_text(text).lower())
+        text = strip_punctuation(clean_text(text).lower())
         words = [singularize(w) for w in text.split()]
         return " ".join(words)
 
@@ -94,21 +104,36 @@ class Normalizer:
         words = [w for w in text.split() if w not in self.noise]
         return " ".join(words)
 
-    def head(self, name) -> str:
-        """The identifying part of a name: no brackets, no '- suffix', no pack text."""
+    def _parts(self, name) -> tuple[str, str]:
+        """(head, suffix): brackets, pack text and anything after '|' removed; split at ' - '."""
         text = clean_text(name)
         text = text.split("|")[0]
         text = _BRACKETS.sub(" ", text)
-        text = _SUFFIX_DASH.split(text)[0]
         text = _PACK_TEXT.sub(" ", text)
-        return _SPACES.sub(" ", text).strip(" ,.;:")
+        head, *rest = _SUFFIX_DASH.split(text)
+        clean = lambda t: _SPACES.sub(" ", t).strip(" ,.;:")  # noqa: E731
+        return clean(head), clean(" ".join(rest))
+
+    def head(self, name) -> str:
+        """The identifying part of a name: no brackets, no '- suffix', no pack text."""
+        return self._parts(name)[0]
 
     def aliases(self, name) -> list[str]:
-        """Normalised aliases of a name. 'Palak / Spinach - Natural' -> ['palak', 'spinach']."""
-        head = self.head(name)
+        """Normalised aliases of a name.
+
+        'Palak / Spinach - Natural' -> ['palak', 'spinach', 'palak spinach']
+        'Onion - Red'               -> ['onion red']   (a suffix that is not just noise is kept)
+        """
+        head, suffix = self._parts(name)
+        extra = self._finish(suffix.replace("/", " ")) if suffix else ""
         out: list[str] = []
-        for part in head.split("/"):
+        parts = [p for p in head.split("/") if p.strip()]
+        if len(parts) > 1:
+            parts.append(" ".join(parts))     # the joined form: "palak spinach"
+        for part in parts:
             alias = self._finish(part)
+            if alias and extra:
+                alias = f"{alias} {extra}"
             if alias and alias not in out:
                 out.append(alias)
         # a name that is *only* noise (e.g. "Natural") keeps its words rather than vanishing
@@ -207,8 +232,12 @@ def to_number(value) -> float | None:
         return None
     if isinstance(value, (int, float)):
         return None if (isinstance(value, float) and (math.isnan(value) or math.isinf(value))) else float(value)
-    text = clean_text(value).replace(",", "")
+    text = clean_text(value)
+    if "," in text and "." in text and text.rfind(",") > text.rfind("."):
+        return None   # "1.200,50": European decimal comma is ambiguous here, so refuse to guess
+    text = text.replace(",", "")
     text = re.sub(r"^(?:rs\.?|inr|₹)\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s*(?:/-|/=|rs\.?|inr|₹)$", "", text, flags=re.IGNORECASE).strip()   # "55/-", "55 Rs"
     try:
         number = float(text)
     except ValueError:

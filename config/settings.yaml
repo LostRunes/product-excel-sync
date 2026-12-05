@@ -76,15 +76,21 @@ matching:
                   whole, mini, long, round, sweet, hybrid, bunch, bundle]
   no_shared_word_cap: 60
 
+  # Words that distinguish otherwise identical products. If both names contain one of these and
+  # they differ ("green apple" vs "red apple"), the score is capped at conflict_cap (review at most).
+  conflicting_words: [red, green, yellow, white, black, orange, purple, brown, pink, golden]
+  conflict_cap: 80
+
   # Category guard: a farmer row in one of these categories may only match catalogue rows whose
   # Category is in allowed_product_categories (blocks e.g. "Beetroot Kanji drink" for beetroot).
   category_guard:
     enabled: true
     farmer_categories: [Vegetables, Leafy Vegetables, Fruits, Salads, Exotic Vegetables, Herbs]
     allowed_product_categories: [Veggies & Fruits, Mangoes, Fresh Baskets, Not Used, Chhath Puja]
-    # Even inside allowed categories, rows containing these words are not fresh produce.
+    # Rows containing these words are never matched to a farmer row unless the farmer's own
+    # product name contains the word too (applies to every farmer category).
     blocked_name_words: [soap, oil, powder, pickle, achar, candy, papad, juice, drink, kanji, laddoo,
-                         chips, jam, flour, atta, milkshake, halwa, basket, combo, seeds, dried]
+                         laddu, ladoo, chips, jam, flour, atta, milkshake, halwa, basket, combo, seeds, dried]
 
   # Words that carry no product identity and are removed before comparing names.
   noise_words: [natural, naturally, organic, desi, fresh, certified, grown, ripen, ripened, premium,

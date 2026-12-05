@@ -56,7 +56,8 @@ def _same_word(a: str, b: str) -> bool:
 
 
 def pair_score(a: str, b: str, extra_word_penalty: float = 12,
-               generic_words: frozenset[str] | set[str] = frozenset(), no_shared_word_cap: float = 60) -> float:
+               generic_words: frozenset[str] | set[str] = frozenset(), no_shared_word_cap: float = 60,
+               conflict_words: frozenset[str] | set[str] = frozenset(), conflict_cap: float = 80) -> float:
     """Similarity of two normalised aliases, 0-100.
 
     * token_sort_ratio handles word order and small spelling differences.
@@ -76,12 +77,19 @@ def pair_score(a: str, b: str, extra_word_penalty: float = 12,
     if all(any(_same_word(x, y) for y in big) for x in small):
         extra = len(big) - len(small)
         if extra > 0:
-            score = max(score, 100.0 - extra_word_penalty * extra)
+            # exactly 100 - penalty per extra word: long names differing by one word would
+            # otherwise reach ~92 with token_sort alone and be auto-updated
+            score = 100.0 - extra_word_penalty * extra
 
     distinct_a = [w for w in ta if w not in generic_words]
     distinct_b = [w for w in tb if w not in generic_words]
     if distinct_a and distinct_b and not any(_same_word(x, y) for x in distinct_a for y in distinct_b):
         score = min(score, float(no_shared_word_cap))
+
+    # "green apple" vs "red apple": both name a colour and the colours differ
+    ca, cb = set(ta) & conflict_words, set(tb) & conflict_words
+    if ca and cb and not ca & cb:
+        score = min(score, float(conflict_cap))
     return score
 
 
@@ -95,15 +103,22 @@ class Matcher:
         self._build(table)
         guard = self.cfg.get("category_guard") or {}
         self.guard_enabled = bool(guard.get("enabled"))
-        self.guard_farmer_cats = {clean_text(c).lower() for c in guard.get("farmer_categories", [])}
-        self.guard_allowed = {clean_text(c).lower() for c in guard.get("allowed_product_categories", [])}
+        # categories compared normalised ("Vegetable" == "vegetables", case-insensitive)
+        self.guard_farmer_cats = {self.normalizer.full(c) for c in guard.get("farmer_categories", [])}
+        self.guard_allowed = {self.normalizer.full(c) for c in guard.get("allowed_product_categories", [])}
         self.guard_blocked_words = {self.normalizer.full(w) for w in guard.get("blocked_name_words", [])}
+        self.conflict_words = frozenset(self.normalizer.full(w) for w in self.cfg.get("conflicting_words", []))
 
     # -- catalogue index ---------------------------------------------------------------
     def _build(self, table: Table) -> None:
         cols = table.columns
-        inactive = {col: {clean_text(v).lower() for v in values}
-                    for col, values in self.settings.raw["products"].get("inactive_values", {}).items()}
+        # inactive_values names columns by header text: match headers case/space-insensitively
+        by_norm = {clean_text(h).lower(): h for h in table.headers}
+        inactive = {}
+        for col, values in (self.settings.raw["products"].get("inactive_values") or {}).items():
+            actual = by_norm.get(clean_text(col).lower())
+            if actual:
+                inactive[actual] = {clean_text(v).lower() for v in (values or [])}
         for idx, row in table.df.iterrows():
             name = clean_text(row[cols["name"]])
             if not name:
@@ -129,14 +144,18 @@ class Matcher:
     # -- guards ------------------------------------------------------------------------
     def _guard_rows(self, rec: FarmerRecord, product: Product) -> tuple[list[VariantRow], str | None]:
         """Rows of the product allowed for this farmer row, or ([], reason)."""
-        if not self.guard_enabled or rec.category.lower() not in self.guard_farmer_cats:
+        if not self.guard_enabled:
             return product.rows, None
+        # blocked words apply to every farmer row, whatever (or however blank) its category
         farmer_words = set(self.normalizer.full(rec.name).split())
         blocked = sorted(w for w in self.guard_blocked_words
                          if w and set(w.split()) <= product.full_words and not set(w.split()) <= farmer_words)
         if blocked:
             return [], f"not fresh produce (name contains '{blocked[0]}')"
-        rows = [r for r in product.rows if not self.guard_allowed or r.category.lower() in self.guard_allowed]
+        if self.normalizer.full(rec.category) not in self.guard_farmer_cats:
+            return product.rows, None
+        rows = [r for r in product.rows
+                if not self.guard_allowed or self.normalizer.full(r.category) in self.guard_allowed]
         if not rows:
             cats = ", ".join(sorted({r.category for r in product.rows}))
             return [], f"category '{cats}' is not allowed for farmer category '{rec.category}'"
@@ -149,7 +168,8 @@ class Matcher:
         best, best_alias = 0.0, ""
         for fa in farmer_aliases:
             for pa in product.aliases:
-                s = pair_score(fa, pa, penalty, self.generic_words, cap)
+                s = pair_score(fa, pa, penalty, self.generic_words, cap, self.conflict_words,
+                               self.cfg.get("conflict_cap", 80))
                 if s > best:
                     best, best_alias = s, pa
         return best, best_alias

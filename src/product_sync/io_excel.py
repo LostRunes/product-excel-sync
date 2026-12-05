@@ -92,6 +92,9 @@ def _grid_from_file(path: Path, fmt: str, sheet: str | None) -> tuple[str, list[
                 raise InputError(f"{path.name}: sheet '{sheet}' not found (sheets: {', '.join(wb.sheetnames)})")
             with warnings.catch_warnings():   # read-only sheets are parsed lazily, here
                 warnings.filterwarnings("ignore", message="Unknown extension is not supported")
+                # read-only mode trusts the file's stored <dimension>; some tools write a stale one
+                # and the rows beyond it would be silently lost
+                ws.reset_dimensions()
                 return ws.title, [list(r) for r in ws.iter_rows(values_only=True)]
         finally:
             wb.close()
@@ -142,7 +145,21 @@ def read_table(path: str | Path, columns: dict[str, str], required: tuple[str, .
                          f"Fix the column names in config/settings.yaml.")
 
     header_cells = grid[header_idx]
-    headers = [clean_text(h) if not is_blank(h) else f"_col{j + 1}" for j, h in enumerate(header_cells)]
+    headers: list[str] = []
+    seen: dict[str, int] = {}
+    for j, h in enumerate(header_cells):
+        name = clean_text(h) if not is_blank(h) else f"_col{j + 1}"
+        key = _norm_header(name)
+        if key in seen and not name.startswith("_col"):
+            seen[key] += 1
+            renamed = f"{name} ({seen[key]})"
+            severity = "warning" if key in wanted.values() else "info"
+            issues.append(DataIssue(severity, source, f"Duplicate column header '{name}' (column {j + 1}): "
+                                    f"the first one is used, this one is read as '{renamed}'"))
+            name = renamed
+        else:
+            seen[key] = 1
+        headers.append(name)
     norm_to_actual: dict[str, str] = {}
     col_index: dict[str, int] = {}
     for j, h in enumerate(headers):

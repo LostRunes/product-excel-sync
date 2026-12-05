@@ -97,7 +97,10 @@ def load_settings(settings_path: str | Path | None = None,
         synonyms_path = candidate if candidate.is_file() else None
     synonyms = load_synonyms(synonyms_path) if synonyms_path else {}
 
-    base_dir = settings_path.resolve().parent.parent
+    # relative paths in settings are relative to the project folder: the parent of config/,
+    # or the settings file's own folder when it is kept somewhere else
+    folder = settings_path.resolve().parent
+    base_dir = folder.parent if folder.name.lower() == "config" else folder
     return Settings(raw=raw, base_dir=base_dir, synonyms=synonyms)
 
 

@@ -53,7 +53,7 @@ def _setup_logging(out_dir: Path, quiet: bool) -> None:
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         try:
-            sys.stdout.reconfigure(encoding="utf-8")   # product names contain Hindi text
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # names contain Hindi text
         except (OSError, ValueError):
             pass
     args = build_parser().parse_args(argv)

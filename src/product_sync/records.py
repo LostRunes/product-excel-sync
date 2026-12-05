@@ -79,6 +79,12 @@ def build_farmer_records(table: Table, settings: Settings) -> tuple[list[FarmerR
             rec.notes.append(f"Count of Pack derived as Delivered / Pack Size = {rec.pack_count:g}")
             issue("info", f"Count of Pack missing: derived {rec.pack_count:g} from Delivered / Pack Size",
                   "pack_count")
+        if rec.pack_count is not None and not float(rec.pack_count).is_integer():
+            issue("warning", f"Count of Pack {rec.pack_count:g} is not a whole number of packs "
+                  f"(the row will need review)", "pack_count")
+        if rec.pack_count is None and rec.delivered_qty is None:
+            issue("warning", "No usable Delivered quantity or Count of Pack: stock will not be updated",
+                  "delivered_qty")
         if rec.delivered_qty is None and rec.pack_count is not None and pack_size:
             rec.delivered_qty = rec.pack_count * pack_size
             issue("info", f"Delivered quantity missing: derived {rec.delivered_qty:g} from Pack Size x Count",
