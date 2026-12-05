@@ -214,6 +214,10 @@ end-to-end run on the real files that asserts the exact 7 cell changes.
 
 - Matching quality depends on the synonym list for local names; reviewer decisions could be fed
   back automatically (an "approved matches" file that is checked before fuzzy matching).
+- Bracket text is treated as a description, because in this catalogue it mostly is ("For Curry",
+  "Star Gooseberry", "From Ooty"). A variety written only in brackets, such as *Guava (G-Vilas)*,
+  therefore looks like plain "Guava". Today the inactive status of those rows sends such cases to
+  review. A list of known variety words would make this explicit.
 - The AI suggestions could pre-fill the reviewer's decision, so confirming one becomes a single
   click (still a human decision).
 - New products from the *Unmatched* sheet could be appended to the catalogue in the same format

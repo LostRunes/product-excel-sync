@@ -12,8 +12,10 @@ file in the project folder; it is never logged or written to any output.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import logging
+import math
 import os
 import re
 import urllib.error
@@ -64,9 +66,31 @@ def load_api_key(env_name: str, project_dir: Path) -> str | None:
     env_file = project_dir / ".env"
     if env_file.is_file():
         for line in env_file.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line.startswith("export "):
+                line = line[len("export "):]
             name, sep, value = line.partition("=")
-            if sep and name.strip() == env_name:
-                return value.strip().strip('"').strip("'") or None
+            if not sep or name.strip() != env_name:
+                continue
+            value = value.strip()
+            if value[:1] in ("'", '"') and value[1:].find(value[0]) >= 0:
+                value = value[1:1 + value[1:].find(value[0])]      # quoted: take what is inside
+            else:
+                value = value.split(" #")[0].strip()                 # unquoted: drop inline comment
+            return value or None
+    return None
+
+
+def _as_index(value) -> int | None:
+    """1, 1.0 or "1" -> 1; booleans, None and anything else -> None."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
     return None
 
 
@@ -111,10 +135,18 @@ class AiAdvisor:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 payload = json.load(resp)
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", "replace")[:200]
-            raise AiError(f"AI API returned HTTP {exc.code}: {detail}") from None
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise AiError(f"AI API not reachable: {exc}") from None
+            # only the API's own error message, never the raw body (a proxy could echo headers)
+            message = ""
+            try:
+                err = json.loads(exc.read().decode("utf-8", "replace"))["error"]
+                message = str(err.get("message", "") if isinstance(err, dict) else err)[:150]
+            except Exception:   # noqa: BLE001 - the body is optional detail
+                pass
+            raise AiError(f"AI API returned HTTP {exc.code}" + (f": {self._redact(message)}" if message else "")) from None
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
+            raise AiError(f"AI API not reachable: {type(exc).__name__}") from None
+        except ValueError:
+            raise AiError("AI API response was not JSON") from None
         try:
             content = payload["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError):
@@ -127,22 +159,29 @@ class AiAdvisor:
         except ValueError:
             raise AiError("AI answer was not valid JSON") from None
 
+    def _redact(self, text: str) -> str:
+        return text.replace(self.key, "***") if self.key else text
+
     def suggest(self, result: MatchResult) -> AiSuggestion | None:
         if not result.candidates:
             return None
         prompt, options = self._prompt(result)
         answer = self._call(prompt)
+        if not isinstance(answer, dict):
+            raise AiError("AI answer was not a JSON object")
+        raw_conf = answer.get("confidence")
         try:
-            confidence = max(0.0, min(1.0, float(answer.get("confidence") or 0)))
+            confidence = 0.0 if isinstance(raw_conf, bool) else float(raw_conf or 0)
         except (TypeError, ValueError):
             confidence = 0.0
+        confidence = max(0.0, min(1.0, confidence)) if math.isfinite(confidence) else 0.0
         reason = str(answer.get("reason") or "").strip()[:300]
-        choice = answer.get("match")
-        if not isinstance(choice, int) or not 1 <= choice <= len(options):
+        choice = _as_index(answer.get("match"))
+        if choice is None or not 1 <= choice <= len(options):
             return AiSuggestion(None, None, confidence, reason)
         cand, variants = options[choice - 1]
-        v = answer.get("variant")
-        variant = variants[v - 1].label if isinstance(v, int) and 1 <= v <= len(variants) else None
+        v = _as_index(answer.get("variant"))
+        variant = variants[v - 1].label if v is not None and 1 <= v <= len(variants) else None
         return AiSuggestion(cand.product_name, variant, confidence, reason)
 
     def advise(self, results: list[MatchResult]) -> int:
@@ -155,8 +194,8 @@ class AiAdvisor:
         for r in todo:
             try:
                 r.ai = self.suggest(r)
-            except AiError as exc:
-                log.warning("AI suggestion for '%s' failed: %s", r.farmer.name, exc)
+            except Exception as exc:   # noqa: BLE001 - advisory: never let it stop the real update
+                log.warning("AI suggestion for '%s' failed: %s", r.farmer.name, self._redact(str(exc)))
                 if "HTTP 401" in str(exc) or "not reachable" in str(exc):
                     log.warning("AI: stopping after this error; the run continues without suggestions")
                     break
