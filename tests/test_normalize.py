@@ -74,8 +74,6 @@ def test_normalizer_without_config():
     assert n.aliases("Fresh Tomatoes - Natural") == ["fresh tomato natural"]   # nothing is noise
 
 
-@pytest.mark.xfail(reason="when both '/' halves map to the same canonical, the joined alias becomes "
-                          "'lady finger lady finger'", strict=True)
 def test_aliases_slash_halves_same_synonym(norm):
     assert norm.aliases("Bhindi / Okra") == ["lady finger"]
 
@@ -105,8 +103,6 @@ def test_singularize(word, expected):
     assert singularize(word) == expected
 
 
-@pytest.mark.xfail(reason="singularize only strips a trailing 's': '-es' plurals become 'radishe', 'peache'",
-                   strict=True)
 @pytest.mark.parametrize("word, expected", [("radishes", "radish"), ("peaches", "peach")])
 def test_singularize_es_plurals(word, expected):
     assert singularize(word) == expected
@@ -202,7 +198,6 @@ def test_size_from_text_none(text):
     assert size_from_text(text) is None
 
 
-@pytest.mark.xfail(reason="size_from_text regex knows 'l'/'ltr' but not 'litre'/'liter'", strict=True)
 def test_size_from_text_litre_word():
     assert size_from_text("1 litre") == Size("volume", 1000)
 

@@ -41,9 +41,6 @@ def test_spelling_slips_score_high(a, b):
     assert score(a, b) >= 90
 
 
-@pytest.mark.xfail(reason="one-letter substitution in an 8-letter word: fuzz.ratio('capsicun','capsicum')=87.5 "
-                          "< TOKEN_MATCH 88, so the words are 'different' and the no-shared-word cap forces 60",
-                   strict=True)
 @pytest.mark.parametrize("a, b", [("yellow capsicun", "yellow capsicum"), ("capsicun", "capsicum")])
 def test_single_letter_substitution_scores_high(a, b):
     assert score(a, b) >= 90

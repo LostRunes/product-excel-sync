@@ -70,6 +70,8 @@ def singularize(word: str) -> str:
         return word[:-3] + "y"
     if word.endswith(("ss", "us", "is")):
         return word
+    if word.endswith(("shes", "ches", "xes", "zes", "sses")):
+        return word[:-2]                      # radishes -> radish, peaches -> peach
     if word.endswith("s"):
         return word[:-1]
     return word
@@ -128,10 +130,10 @@ class Normalizer:
         extra = self._finish(suffix.replace("/", " ")) if suffix else ""
         out: list[str] = []
         parts = [p for p in head.split("/") if p.strip()]
-        if len(parts) > 1:
-            parts.append(" ".join(parts))     # the joined form: "palak spinach"
-        for part in parts:
-            alias = self._finish(part)
+        finished = [self._finish(p) for p in parts]
+        if len({f for f in finished if f}) > 1:
+            finished.append(" ".join(f for f in finished if f))     # the joined form: "palak spinach"
+        for alias in finished:
             if alias and extra:
                 alias = f"{alias} {extra}"
             if alias and alias not in out:
@@ -173,9 +175,9 @@ _UNIT_ALIASES = {
 }
 _BASE_LABEL = {"mass": "gm", "volume": "ml", "piece": "Piece", "bundle": "Bundle", "punnet": "Punnet"}
 _UNIT_WITH_NUMBER = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*([^\d\s].*?)\s*$")
-_RANGE = re.compile(
-    r"(\d+(?:\.\d+)?)\s*(?:-|to)\s*(\d+(?:\.\d+)?)\s*(kg|kgs|g|gm|gms|grams?|ml|l|ltr)\b", re.IGNORECASE)
-_SINGLE = re.compile(r"(\d+(?:\.\d+)?)\s*(kg|kgs|g|gm|gms|grams?|ml|l|ltr)\b", re.IGNORECASE)
+_SIZE_UNITS = r"(kgs?|kilos?|kilograms?|g|gms?|grams?|ml|l|ltrs?|litres?|liters?)"
+_RANGE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:-|to)\s*(\d+(?:\.\d+)?)\s*" + _SIZE_UNITS + r"\b", re.IGNORECASE)
+_SINGLE = re.compile(r"(\d+(?:\.\d+)?)\s*" + _SIZE_UNITS + r"\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)

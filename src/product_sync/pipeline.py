@@ -10,7 +10,7 @@ from pathlib import Path
 from . import __version__
 from .ai_assist import AiAdvisor, AiError
 from .config import REQUIRED_FARMER_COLUMNS, REQUIRED_PRODUCT_COLUMNS, Settings
-from .io_excel import read_table, sha256
+from .io_excel import InputError, read_table, sha256
 from .matcher import Matcher
 from .models import DataIssue, MatchResult, Status
 from .records import audit_catalogue, build_farmer_records
@@ -76,6 +76,10 @@ def run(settings: Settings, products: Path, farmer: Path, out_dir: Path, *,
     log.info("Farmer    : %s", farmer)
 
     products_hash, farmer_hash = sha256(products) if products.is_file() else "", sha256(farmer) if farmer.is_file() else ""
+    target = out_dir / settings.raw["paths"].get("updated_products_name", "Product Details - Updated.xlsx")
+    if not dry_run and target.resolve() == products.resolve():
+        raise InputError(f"The updated catalogue would overwrite the input file ({products}). "
+                         f"Choose a different --out folder.")
     if settings.update.get("guard_double_apply", True) and not force and not dry_run:
         _check_double_apply(out_dir, products_hash, farmer_hash)
 

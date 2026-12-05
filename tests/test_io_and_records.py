@@ -84,9 +84,6 @@ def test_missing_required_column(tmp_path, settings):
     assert "required column(s) not found: mrp_price." in msg
 
 
-@pytest.mark.xfail(reason="io_excel.read_table builds the 'missing column' message from the first non-blank "
-                          "row; with a title row above the header it reports every required column as missing "
-                          "and lists the title as the columns present", strict=True)
 def test_missing_required_column_message_with_title_row(tmp_path, settings):
     headers = [h for h in PRODUCT_HEADERS if h != "mrp_price"]
     path = write_xlsx(tmp_path / "p.xlsx", [["Catalogue export 2026"], headers, ["x"] * len(headers)])

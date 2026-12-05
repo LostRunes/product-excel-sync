@@ -137,7 +137,9 @@ def read_table(path: str | Path, columns: dict[str, str], required: tuple[str, .
             header_idx = i
             break
     if header_idx is None:
-        first = next((r for r in grid if any(not is_blank(v) for v in r)), [])
+        # report against the row that looks most like a header (a title row may sit above it)
+        candidates = [r for r in grid[:HEADER_SEARCH_ROWS] if any(not is_blank(v) for v in r)] or [[]]
+        first = max(candidates, key=lambda r: len({_norm_header(v) for v in r if not is_blank(v)} & required_norm))
         found = {_norm_header(v) for v in first if not is_blank(v)}
         missing = [columns[k] for k in required if k in wanted and wanted[k] not in found]
         raise InputError(f"{path.name}: required column(s) not found: {', '.join(missing)}. "

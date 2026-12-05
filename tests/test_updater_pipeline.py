@@ -330,9 +330,6 @@ def test_cli_bad_config(tmp_path, close_log_handlers):
     assert cli.main(["--config", str(cfg)]) == 1
 
 
-@pytest.mark.xfail(reason="pipeline.run writes the updated workbook over its own input when --products is the "
-                          "previous output in the same --out folder (with --force); the input is lost and "
-                          "verify_preserved then compares the file with itself", strict=True)
 def test_force_on_own_output_in_place_does_not_overwrite_input(settings, tmp_path):
     from product_sync.io_excel import sha256
     out = tmp_path / "out"

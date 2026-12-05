@@ -20,7 +20,7 @@ from .io_excel import Table
 from .models import Candidate, FarmerRecord, MatchResult, Status
 from .normalize import Normalizer, Size, clean_text, is_blank, make_size, size_from_text
 
-TOKEN_MATCH = 88          # two words count as "the same word" at this similarity (spelling slips)
+TOKEN_MATCH = 85         # two words count as "the same word" at this similarity (spelling slips)
 CANDIDATE_FLOOR = 50      # products below this score are not listed at all
 EXACT = 1e-9
 
@@ -80,6 +80,9 @@ def pair_score(a: str, b: str, extra_word_penalty: float = 12,
             # exactly 100 - penalty per extra word: long names differing by one word would
             # otherwise reach ~92 with token_sort alone and be auto-updated
             score = 100.0 - extra_word_penalty * extra
+        else:
+            # same words, only spelling slips ("capsicun" ~ "capsicum"): treat as the same name
+            score = max(score, 90.0)
 
     distinct_a = [w for w in ta if w not in generic_words]
     distinct_b = [w for w in tb if w not in generic_words]
