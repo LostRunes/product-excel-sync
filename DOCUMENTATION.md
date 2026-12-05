@@ -36,23 +36,28 @@ read both files -> validate & audit -> normalise names -> score candidates -> gu
    -> validate values -> write a copy of the workbook -> verify every cell -> report
 ```
 
-**Normalising names.** Lower-case; drop bracket text (`(For Curry)`, `(Beetroot)`), the
-"- Natural / - Organic" suffix, pack text (`1 pc`), punctuation and noise words (natural, desi,
-fresh...); singularise (bananas → banana, leaves → leaf); split on `/` into aliases
-(*Palak / Spinach* → `palak`, `spinach`); map local names through `config/synonyms.yaml`
-(gobhi → cauliflower, pudina → mint, chukandar → beetroot...).
+**Normalising names.** Lower-case; drop bracket text (`(For Curry)`, `(Beetroot)`), pack text
+(`1 pc`), punctuation (Unicode-aware, so Hindi names stay intact) and noise words (natural, desi,
+fresh...); a "- Natural / - Organic" suffix disappears because it is only noise, but a meaningful
+one is kept (*Onion - Red* → `onion red`); singularise (bananas → banana, radishes → radish,
+leaves → leaf); split on `/` into aliases (*Palak / Spinach* → `palak`, `spinach`,
+`palak spinach`); map local names through `config/synonyms.yaml` (gobhi → cauliflower,
+pudina → mint, chukandar → beetroot, bhindi → lady finger...).
 
 **Scoring** (0–100, per alias pair, best pair wins):
-- `token_sort_ratio` (rapidfuzz): tolerant of word order and spelling slips.
+- `token_sort_ratio` (rapidfuzz): tolerant of word order. Words that are ≥ 85% similar count as
+  the same word, so one-letter slips (*Yelow Capsicm*) still match.
 - *Containment*: if every word of one name is in the other ("beetroot" in "beetroot ooty"), the
-  score is 100 − 12 per extra word. One extra word gives 88: close, but **review, not auto-update**,
-  because the extra word may change the product (raw banana ≠ banana).
-- *Distinctive-word rule*: names that share only generic words (`leaf`, `green`, colours...) are
-  capped at 60. This stops *Mint Leaves* matching *Mango Leaves*.
+  score is exactly 100 − 12 per extra word. One extra word gives 88: close, but **review, not
+  auto-update**, because the extra word may change the product (raw banana ≠ banana).
+- *Distinctive-word rule*: names that share only generic words (`leaf`, `green`...) are capped at
+  60. This stops *Mint Leaves* matching *Mango Leaves*.
+- *Conflicting words*: two different colours (*green apple* vs *red apple*) cap the score at 80.
 
 **Guards against false positives.** A fresh-produce farmer row (Vegetables, Fruits, Leafy
-Vegetables, Salads) may only match catalogue rows in produce categories, and never a product
-whose name contains words like *drink, kanji, soap, oil, pickle, papad*. Brackets are treated as
+Vegetables, Salads) may only match catalogue rows in produce categories. No farmer row ever
+matches a product whose name contains words like *drink, kanji, soap, oil, pickle, papad,
+laddu* unless the farmer's own name contains that word. Brackets are treated as
 descriptors, so *Kanji Traditional Drink (Beetroot)* is a drink, not beetroot. Active products win
 ties against inactive (`Not Used`) duplicates.
 
@@ -121,15 +126,40 @@ error.
   - *Match Log*: the decision for every farmer row
 - **`run.log`**: console log of the run.
 
-A sample of these outputs is in [`output/sample/`](output/sample/).
+A sample of these outputs is in [`output/sample/`](output/sample/) (generated with `--ai`, so the
+report also shows the AI column).
+
+## 5a. Optional AI second opinion (`--ai`)
+
+For the rows a person has to look at (REVIEW and UNMATCHED), the tool can ask an LLM (any
+OpenAI-compatible API; Groq with `openai/gpt-oss-120b` by default) which of the top 5 candidates
+and which pack-size variant, if any, is the same product. Only product names, categories and pack
+sizes are sent.
+
+- **Advisory only.** The answer appears in an *AI suggestion* column in the report. It never
+  changes a status and never writes to the catalogue, so the update stays deterministic,
+  explainable and repeatable, and the tool runs fully without a key.
+- **Off by default.** Enable with `--ai` or `ai.enabled: true`. The key comes from the
+  `GROQ_API_KEY` environment variable or a git-ignored `.env` file (`GROQ_API_KEY=...`). It is
+  never logged or written to any output.
+- **Failure-safe.** Network, authentication or malformed answers are logged as warnings and the
+  run continues without suggestions.
+
+On the sample, the AI agrees with every rule-based decision. For example, for *Rose Apple* it says
+"same fruit but no 250 gm pack available", and for *Beetroot Ooty* it says "no match".
 
 ## 6. Tools
 
 Python 3.10+, **pandas** (tables), **openpyxl** (read and write Excel while keeping formatting),
 **rapidfuzz** (fuzzy string matching), **PyYAML** (configuration), **pytest** (tests).
-Built with the help of an AI coding assistant (Claude Code), which was used for writing code,
-reviewing it and generating tests; the matching rules and results were checked against the data
-by hand.
+Optional: any OpenAI-compatible LLM API (Groq) for the advisory AI step, called with the Python
+standard library (no extra dependency).
+
+Built with the help of an AI coding assistant (Claude Code). It was used for writing the code, for a
+separate code-review pass, and for a separate testing pass. The review found real risks (for
+example, long names differing by one word could auto-match, and Hindi text was broken into single
+letters), and the tests pinned 6 bugs as failing tests before they were fixed. The matching rules
+and the per-row results were checked against the data by hand.
 
 ## 7. How to run
 
@@ -147,10 +177,13 @@ PYTHONPATH=src python -m product_sync --dry-run      # match and report only
 (`pip install -e .` installs a `product-sync` command instead of setting `PYTHONPATH`.)
 
 Options: `--config`, `--synonyms`, `--stock-mode packs|delivered_qty`, `--dry-run`, `--force`,
-`--no-highlight`, `-q`. Exit codes: 0 ok, 1 input/config error, 2 already applied, 3 preserve check
+`--no-highlight`, `--ai`, `-q`. Exit codes: 0 ok, 1 input/config error, 2 already applied, 3 preserve check
 failed, 4 unexpected error (details in `output/run.log`).
 
-**Tests:** `python -m pytest`
+**Tests:** `python -m pytest`. The suite covers normalisation, matching (including misspellings,
+reordering, guards and close calls), I/O edge cases, every update rule, the preserve check, the
+double-apply guard, the CLI exit codes and the AI step (mocked, no network). It also includes an
+end-to-end run on the real files that asserts the exact 7 cell changes.
 
 **Reusing it next week (no code changes):**
 - a new farmer file → pass it with `--farmer` (or change `paths.farmer`)
@@ -173,13 +206,16 @@ failed, 4 unexpected error (details in `output/run.log`).
 | Unknown unit | the size cannot be compared, so the row goes to review |
 | Output file open in Excel | clear "close the file" message |
 | Same farmer file applied twice | refused unless `--force` |
+| Output path equal to the input file | refused (the original is never overwritten) |
+| Duplicate column headers | the first is used, the others renamed and reported |
+| AI API down, bad key, bad answer | warning; the run completes without suggestions |
 
 ## 9. Limitations and next steps
 
 - Matching quality depends on the synonym list for local names; reviewer decisions could be fed
   back automatically (an "approved matches" file that is checked before fuzzy matching).
-- An optional LLM step could rank candidates for REVIEW rows only, keeping the default run
-  deterministic and free of API keys.
+- The AI suggestions could pre-fill the reviewer's decision, so confirming one becomes a single
+  click (still a human decision).
 - New products from the *Unmatched* sheet could be appended to the catalogue in the same format
   once a person fills in category, brand and item code.
 - Scheduling (Task Scheduler / cron) or a Google Sheets / n8n integration would remove the manual

@@ -36,6 +36,14 @@ class RunResult:
     counts: dict[str, int] = field(default_factory=dict)
 
 
+def _show(path: Path) -> str:
+    """Path relative to the working folder when possible (reports should not expose home folders)."""
+    try:
+        return str(Path(path).resolve().relative_to(Path.cwd().resolve()))
+    except ValueError:
+        return Path(path).name if Path(path).is_absolute() else str(path)
+
+
 def _ledger_path(out_dir: Path) -> Path:
     return out_dir / LEDGER
 
@@ -72,8 +80,8 @@ def run(settings: Settings, products: Path, farmer: Path, out_dir: Path, *,
     started = datetime.now()
     products, farmer, out_dir = Path(products), Path(farmer), Path(out_dir)
     log.info("product-sync %s", __version__)
-    log.info("Catalogue : %s", products)
-    log.info("Farmer    : %s", farmer)
+    log.info("Catalogue : %s", _show(products))
+    log.info("Farmer    : %s", _show(farmer))
 
     products_hash, farmer_hash = sha256(products) if products.is_file() else "", sha256(farmer) if farmer.is_file() else ""
     target = out_dir / settings.raw["paths"].get("updated_products_name", "Product Details - Updated.xlsx")
@@ -142,10 +150,10 @@ def run(settings: Settings, products: Path, farmer: Path, out_dir: Path, *,
         ("Tool version", __version__),
         ("Mode", "DRY RUN (catalogue not written)" if dry_run else "update"),
         ("INPUTS", ""),
-        ("Catalogue file", str(products)),
+        ("Catalogue file", _show(products)),
         ("Catalogue SHA-256", products_hash),
         ("Catalogue rows", len(ptable.df)),
-        ("Farmer file", str(farmer)),
+        ("Farmer file", _show(farmer)),
         ("Farmer SHA-256", farmer_hash),
         ("Farmer rows", len(ftable.df)),
         ("RESULTS", ""),
@@ -168,7 +176,7 @@ def run(settings: Settings, products: Path, farmer: Path, out_dir: Path, *,
         ("Placeholder stock threshold", upd_cfg["placeholder_stock_threshold"]),
         ("AI suggestions", ai_note),
         ("OUTPUT", ""),
-        ("Updated catalogue", str(result.updated_path) if result.updated_path else "-"),
+        ("Updated catalogue", _show(result.updated_path) if result.updated_path else "-"),
     ]
     report_path = out_dir / settings.raw["paths"].get("report_name", "Update Report.xlsx")
     write_report(report_path, summary=summary, results=results, plan=plan, issues=issues,

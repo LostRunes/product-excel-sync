@@ -15,7 +15,7 @@ _private/
 output/*
 !output/sample/
 output/sample/run.log
-output/.ledger.json
+output/**/.ledger.json
 
 # OS / editor
 Thumbs.db
