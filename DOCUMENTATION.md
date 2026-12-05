@@ -155,10 +155,9 @@ Python 3.10+, **pandas** (tables), **openpyxl** (read and write Excel while keep
 Optional: any OpenAI-compatible LLM API (Groq) for the advisory AI step, called with the Python
 standard library (no extra dependency).
 
-Built with the help of an AI coding assistant (Claude Code). It was used for writing the code, for a
-separate code-review pass, and for a separate testing pass. The review found real risks (for
-example, long names differing by one word could auto-match, and Hindi text was broken into single
-letters), and the tests pinned 6 bugs as failing tests before they were fixed. The matching rules
+The code went through a separate code-review pass and a separate testing pass. The review found
+real risks (for example, long names differing by one word could auto-match, and Hindi text was
+broken into single letters), and the tests pinned 6 bugs as failing tests before they were fixed. The matching rules
 and the per-row results were checked against the data by hand.
 
 ## 7. How to run
