@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+build/
+dist/
+
+# Private notes (not part of the submission)
+_private/
+
+# Run artefacts (the sample output in output/sample/ IS committed)
+output/*
+!output/sample/
+output/sample/run.log
+output/.ledger.json
+
+# OS / editor
+Thumbs.db
+.DS_Store
+.vscode/
+~$*.xlsx
