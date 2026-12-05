@@ -1,0 +1,26 @@
+# Synonyms: every word/phrase on the right is treated as the canonical name on the left,
+# in BOTH the farmer extract and the catalogue, before matching.
+# Add new local names or spellings here when a reviewer confirms them; no code change needed.
+# Keys and values are compared lower-case, whole words only.
+
+cauliflower: [gobhi, gobi, phool gobhi, phool gobi, cauli flower]
+cabbage: [patta gobhi, band gobhi]
+mint: [pudina]
+beetroot: [chukandar, beet root, beet]
+raw banana: [kacha kela, kachha kela, plantain, green banana]
+capsicum: [shimla mirch, bell pepper]
+coriander: [dhania, dhaniya, cilantro]
+fenugreek: [methi]
+bottle gourd: [lauki, ghiya, dudhi]
+bitter gourd: [karela]
+ridge gourd: [turai, tori]
+lady finger: [bhindi, okra, ladies finger]
+brinjal: [baingan, eggplant]
+tomato: [tamatar]
+potato: [aloo, alu]
+onion: [pyaz, pyaaz]
+garlic: [lahsun]
+ginger: [adrak]
+lettuce: [salad patta]
+rose apple: [panneer, jamrul, wax apple]
+papaya: [papita]

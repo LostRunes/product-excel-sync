@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.xls binary
+*.xlsx binary
+*.zip binary
+*.bat text eol=crlf

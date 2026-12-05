@@ -1,0 +1,84 @@
+# Product Excel Sync: settings
+# Everything that may differ between runs or between suppliers lives here, not in code.
+# Paths are relative to the project folder (the folder that contains config/).
+
+paths:
+  products: "input_original/Product Details XL.xls"
+  farmer: "input_original/Farmer Extract XL.xls"
+  output_dir: "output"
+  updated_products_name: "Product Details - Updated.xlsx"
+  report_name: "Update Report.xlsx"
+
+# ---- Column mapping: catalogue (Product Excel) ----------------------------
+products:
+  sheet: null                       # null = first sheet
+  columns:
+    name: parent_product_name       # product name used for matching
+    variant_name: child_product_name
+    item_code: item_code            # secondary identifier shown in reports
+    product_id: product_id
+    price: price                    # <- farmer "Sale Price" (overwrite)
+    mrp: mrp_price                  # <- farmer "MRP"        (overwrite)
+    stock: stock                    # <- stock + delivered   (add)
+    quantity: quantity              # pack size number  (e.g. 250)
+    unit: unit                      # pack size unit    (e.g. gm)
+    category: Category
+    subcategory: Sub-category
+    brand: Brand
+  # Rows whose column has one of these values are treated as inactive. They can still be
+  # matched, but never auto-updated: they go to manual review instead.
+  inactive_values:
+    Category: ["Not Used"]
+    Brand: ["Not Used Brand"]
+
+# ---- Column mapping: farmer extract ---------------------------------------
+farmer:
+  sheet: null
+  columns:
+    name: Product name
+    category: Product Category
+    ordered_qty: Ordered Quantity
+    delivered_qty: Delivered Qnty
+    unit: Unit
+    cost_price: Cost Price
+    pack_size: Pack Size
+    pack_count: Count of Pack
+    sale_price: Sale Price
+    mrp: MRP
+
+# ---- Update rules ---------------------------------------------------------
+update:
+  # packs:         add "Count of Pack" (number of sellable packs of the matched variant). Default.
+  # delivered_qty: add "Delivered Qnty" as-is.
+  stock_mode: packs
+  # Stock values at or above this are "unlimited" placeholders (e.g. 9,999,553 for milk): never added to.
+  placeholder_stock_threshold: 9000000
+  # Highlight changed cells in the updated catalogue and add a comment "was X -> now Y".
+  highlight_changes: true
+  # Refuse to apply the same farmer extract twice to its own output (stock would be added twice).
+  guard_double_apply: true
+
+# ---- Matching -------------------------------------------------------------
+matching:
+  auto_match_score: 90      # >= this (and every other check passes) -> updated automatically
+  review_score: 70          # >= this but not auto -> manual review; below -> unmatched / new product
+  min_gap: 8                # best product must beat the next different product by this many points
+  top_candidates: 3         # candidates listed per farmer row in the report
+  size_tolerance: 0.10      # 10%: "950-1050 gm" counts as 1 kg
+  extra_word_penalty: 10    # "beetroot ooty" vs "beetroot": all words of one name are in the other,
+                            # minus this many points per extra word
+
+  # Category guard: a farmer row in one of these categories may only match catalogue rows whose
+  # Category is in allowed_product_categories (blocks e.g. "Beetroot Kanji drink" for beetroot).
+  category_guard:
+    enabled: true
+    farmer_categories: [Vegetables, Leafy Vegetables, Fruits, Salads, Exotic Vegetables, Herbs]
+    allowed_product_categories: [Veggies & Fruits, Mangoes, Fresh Baskets, Not Used, Chhath Puja]
+    # Even inside allowed categories, rows containing these words are not fresh produce.
+    blocked_name_words: [soap, oil, powder, pickle, achar, candy, papad, juice, drink, kanji, laddoo,
+                         chips, jam, flour, atta, milkshake, halwa, basket, combo, seeds, dried]
+
+  # Words that carry no product identity and are removed before comparing names.
+  noise_words: [natural, naturally, organic, desi, fresh, certified, grown, ripen, ripened, premium,
+                traditional, homemade, handmade, local, farm, the, and, of, with, for, from, weekly,
+                pre, order, discounted, new, special, pc, pcs, piece, pieces, nos, "no", bunch]
